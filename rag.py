@@ -21,13 +21,16 @@ import streamlit as st
 import chromadb
 from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 from dotenv import load_dotenv
-from groq import APIError, Groq, RateLimitError
+from groq import APIConnectionError, APIError, Groq, RateLimitError
 from pypdf import PdfReader
 
-# Load environment variables from .env file
-load_dotenv()
+HERE = Path(__file__).parent
 
-CHROMA_PATH = "./chroma_db"
+# Load environment variables from the .env file beside this one, wherever the
+# site is started from.
+load_dotenv(HERE / ".env")
+
+CHROMA_PATH = str(HERE / "chroma_db")
 # Tried in order. Groq gives each model its own allowance, so when the first is
 # used up the second answers straight away. Qwen goes first because it keeps closer
 # to the sources. (gpt-oss-20b got facts wrong here.)
@@ -276,6 +279,7 @@ NOT_FOUND_REPLY = (
 
 def _generate(messages: list[dict]) -> str:
     """Return the model's reply, moving to the next model if one is unavailable."""
+    global _groq_client
     for attempt in range(3):
         waits = []
         for model, options in CHAT_MODELS:
@@ -285,6 +289,10 @@ def _generate(messages: list[dict]) -> str:
                 )
             except APIError as error:
                 last_error = error
+                if isinstance(error, APIConnectionError):
+                    # A connection left open by a long-running server can go stale;
+                    # start a fresh one for the next try.
+                    _groq_client = None
                 if isinstance(error, RateLimitError):
                     waits.append(float(error.response.headers.get("retry-after", 60)))
                 continue

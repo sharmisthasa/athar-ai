@@ -1,0 +1,8 @@
+.env
+__pycache__/
+chroma_db/
+heritage_archive_dataset.json
+athar.db
+conversations/
+uploads/
+.streamlit/secrets.toml

@@ -1,5 +1,6 @@
 import base64
 import datetime
+import hashlib
 import html
 import json
 import math
@@ -59,14 +60,20 @@ def query_rag_safe(query: str, site_id: str = None, history: list = None):
     try:
         return _rag_answer(query, site_id=site_id, history=history)
     except Exception as e:
-        print(f"Could not answer {query!r}: {e}")
+        print(f"Could not answer {query!r}: {type(e).__name__}: {e}")
         if type(e).__name__ == "RateLimitError":
             return (
                 "I've answered as many questions as I can for now. The limit frees up "
                 "gradually, so please try again in a little while.",
                 [],
             )
-        return "I couldn't reach the archive just now. Please ask again in a moment.", []
+        if type(e).__name__ in ("APIConnectionError", "APITimeoutError"):
+            return "I couldn't reach the archive just now. Please ask again in a moment.", []
+        return (
+            "Something went wrong while I was answering that. Please ask again, "
+            "and if it keeps happening, restart the site.",
+            [],
+        )
 
 
 # ==============================================================================
@@ -391,6 +398,51 @@ st.markdown(
     }
     .cover-plate img { aspect-ratio: auto; height: calc(100vh - 10rem); min-height: 24rem; }
 
+    /* The cover: a photograph band with the title on a rounded card */
+    .stApp .st-key-cover {
+        position: relative;
+        min-height: max(32rem, calc(100vh - 12rem));
+        padding: clamp(1.2rem, 4vw, 3.5rem);
+        border-radius: 32px;
+        background-size: cover;
+        background-position: center;
+        background-color: var(--coral);
+        justify-content: center;
+        box-shadow: 0 30px 60px -30px rgba(41, 36, 31, 0.45);
+    }
+    .stApp .st-key-cover_card {
+        max-width: 34rem;
+        padding: 3.2rem 2.4rem 2rem;
+        border-radius: 28px;
+        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cg fill='none' stroke='%2374482A' stroke-opacity='0.35'%3E%3Crect x='10' y='10' width='20' height='20'/%3E%3Crect x='10' y='10' width='20' height='20' transform='rotate(45 20 20)'/%3E%3C/g%3E%3C/svg%3E") repeat-x 0 0 / 34px 34px, rgba(244, 240, 232, 0.88);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.6);
+        box-shadow: 0 24px 50px -20px rgba(41, 36, 31, 0.5);
+        animation: card-rise 0.6s ease-out;
+    }
+    @keyframes card-rise { from { opacity: 0; transform: translateY(18px); } }
+    .stApp .st-key-cover_card .cover-title { font-size: clamp(4rem, 8vw, 7rem) !important; margin-bottom: 1rem; }
+    .stApp .st-key-cover_card .cover-line { margin-bottom: 1.6rem; }
+    .stApp .st-key-cover_card .cover-note { margin-top: 1.8rem; }
+    .stApp .st-key-cover_card [data-testid="stButton"] button { border-radius: 999px; padding: 0.5rem 1.2rem; }
+    .stApp .cover-credit {
+        position: absolute;
+        right: 1.4rem;
+        bottom: 0.9rem;
+        margin: 0;
+        font-family: var(--sans);
+        font-size: 0.72rem;
+        color: #FBF8F2;
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+    }
+    .stApp .cover-credit a { color: #FBF8F2; }
+    .stApp .st-key-why [data-testid="stColumn"] {
+        background: var(--coral);
+        border-radius: 24px;
+        padding: 1.4rem 1.5rem 1.2rem;
+    }
+
     /* ------------------------------------------------------------------
        MASTHEAD: wordmark, then the tabs
     ------------------------------------------------------------------ */
@@ -631,7 +683,7 @@ st.markdown(
     .stApp .st-key-drive_next button:hover,
     .stApp [class*="st-key-start_"] button:hover { background: var(--ink); border-color: var(--ink); color: #FBF8F2; }
     .stApp .gallery-break { border-top: 1px solid var(--ink); padding-top: 1.2rem !important; margin: 2.6rem 0 1rem; }
-    .st-key-why { border-top: 1px solid var(--ink); margin-top: 1.5rem; padding-top: 0.6rem; }
+    .st-key-why { margin-top: 2.5rem; padding-top: 0.6rem; }
     .stApp .st-key-why .page-title { max-width: 46rem; margin-bottom: 1rem; }
 
     .sources-table { width: 100%; border-collapse: collapse; font-family: var(--sans); font-size: 0.9rem; line-height: 1.5; }
@@ -673,12 +725,156 @@ st.markdown(
     .sign-in-or::before, .sign-in-or::after { content: ""; flex: 1; border-top: 1px solid var(--rule); }
     .stApp .st-key-switch_mode button { border: none; color: var(--teak); }
 
+    /* The open passport */
+    .st-key-passport_top { margin-bottom: -0.4rem; }
+    .pp-book {
+        display: grid;
+        grid-template-columns: minmax(13rem, 0.8fr) 2fr;
+        margin: 0.6rem 0 1.8rem;
+        border-radius: 18px;
+        overflow: hidden;
+        box-shadow: 0 30px 50px -28px rgba(41, 36, 31, 0.6), 0 2px 0 rgba(41, 36, 31, 0.08);
+        animation: card-rise 0.6s ease-out;
+    }
+    .pp-cover {
+        background: radial-gradient(circle at 30% 20%, #2F5D4C, #1B3A30 70%);
+        color: #D9B66C;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.35rem;
+        padding: 2.2rem 1.2rem;
+        text-align: center;
+        box-shadow: inset -14px 0 18px -12px rgba(0, 0, 0, 0.55);
+    }
+    .pp-emblem {
+        width: 5.2rem;
+        height: 5.2rem;
+        margin-bottom: 0.6rem;
+        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cg fill='none' stroke='%23D9B66C' stroke-width='2.5'%3E%3Crect x='22' y='22' width='56' height='56'/%3E%3Crect x='22' y='22' width='56' height='56' transform='rotate(45 50 50)'/%3E%3Ccircle cx='50' cy='50' r='15'/%3E%3Ccircle cx='50' cy='50' r='46'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+    }
+    .pp-ar { font-family: var(--arabic); font-size: 2.2rem; line-height: 1.1; }
+    .pp-word { font-family: var(--serif); font-size: 1.6rem; letter-spacing: 0.35em; text-transform: uppercase; margin-right: -0.35em; }
+    .pp-kind, .pp-city { font-family: var(--sans); font-size: 0.7rem; letter-spacing: 0.22em; text-transform: uppercase; }
+    .pp-city { opacity: 0.75; }
+    .pp-data {
+        background:
+            repeating-radial-gradient(circle at 85% 30%, transparent 0 9px, rgba(72, 86, 94, 0.07) 9px 10px),
+            repeating-linear-gradient(115deg, transparent 0 14px, rgba(116, 72, 42, 0.05) 14px 15px),
+            #FBF6EA;
+        padding: 1.3rem 1.6rem 1.1rem;
+        display: flex;
+        flex-direction: column;
+    }
+    .pp-head {
+        display: flex;
+        justify-content: space-between;
+        font-family: var(--sans);
+        font-size: 0.72rem;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: var(--slate);
+        border-bottom: 1px solid var(--rule);
+        padding-bottom: 0.5rem;
+    }
+    .pp-body { display: grid; grid-template-columns: 7rem 1fr; gap: 1.4rem; margin: 1rem 0; align-items: start; }
+    .pp-photo {
+        aspect-ratio: 4 / 5;
+        border-radius: 10px;
+        background: linear-gradient(160deg, var(--coral), #D6CAB4);
+        border: 1px solid var(--rule);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: var(--serif);
+        font-size: 2.4rem;
+        color: var(--teak);
+    }
+    .pp-fields { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.7rem 1.2rem; margin: 0; }
+    .pp-fields dt {
+        font-family: var(--sans);
+        font-size: 0.64rem;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--ink-soft);
+        font-weight: 400;
+    }
+    .pp-fields dd { margin: 0.1rem 0 0; font-family: var(--mono); font-size: 0.95rem; color: var(--ink); text-transform: uppercase; }
+    .pp-mrz {
+        margin-top: auto;
+        padding-top: 0.7rem;
+        border-top: 1px dashed var(--rule);
+        font-family: var(--mono);
+        font-size: clamp(0.62rem, 1.15vw, 0.95rem);
+        letter-spacing: 0.12em;
+        line-height: 1.5;
+        color: var(--ink);
+        white-space: nowrap;
+        overflow: hidden;
+    }
+
+    /* Its visa pages: one per site and drive, stamped once visited */
     .passport { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1rem; margin: 0.4rem 0 1.4rem; }
-    .page-stamp { border: 1px dashed var(--rule); padding: 0.8rem; min-height: 9.5rem; display: flex; flex-direction: column; }
-    .page-stamp .no { font-family: var(--mono); font-size: 0.75rem; color: var(--ink-soft); }
-    .page-stamp .name { font-size: 1.05rem; line-height: 1.3; margin-top: 0.3rem; color: var(--ink-soft); }
-    .page-stamp.been { border: 1px solid var(--ink); }
+    .page-stamp {
+        position: relative;
+        border-radius: 14px;
+        background:
+            repeating-linear-gradient(0deg, transparent 0 22px, rgba(72, 86, 94, 0.05) 22px 23px),
+            #FBF6EA;
+        border: 1px solid var(--rule);
+        padding: 0.8rem;
+        min-height: 12.5rem;
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 10px 18px -14px rgba(41, 36, 31, 0.45);
+    }
+    .page-stamp .no { font-family: var(--mono); font-size: 0.72rem; color: var(--ink-soft); }
+    .page-stamp .name { font-size: 1rem; line-height: 1.3; margin-top: 0.2rem; color: var(--ink-soft); }
     .page-stamp.been .name { color: var(--ink); }
+    .visa {
+        --ink-colour: var(--teak);
+        margin: auto auto 0.2rem;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        color: var(--ink-colour);
+        border: 2.5px solid var(--ink-colour);
+        outline: 1px solid var(--ink-colour);
+        outline-offset: 3px;
+        font-family: var(--mono);
+        text-transform: uppercase;
+        transform: rotate(var(--tilt, -4deg));
+        mix-blend-mode: multiply;
+        opacity: 0.88;
+        animation: stamped 0.35s ease-out;
+    }
+    .visa.round { width: 7.2rem; height: 7.2rem; border-radius: 50%; padding: 0.6rem; }
+    .visa.oval { width: 8.2rem; height: 5.4rem; border-radius: 50%; padding: 0.4rem 0.8rem; }
+    .visa.rect { width: 8rem; min-height: 5.2rem; border-radius: 6px; padding: 0.5rem; }
+    .visa.ink1 { --ink-colour: var(--slate); }
+    .visa.ink2 { --ink-colour: #9B2C2C; }
+    .visa.ink3 { --ink-colour: #2F5D46; }
+    .visa-top { font-size: 0.5rem; letter-spacing: 0.18em; }
+    .visa-name { font-size: 0.66rem; line-height: 1.2; font-weight: 500; margin: 0.15rem 0; }
+    .visa-ar { font-family: var(--arabic); font-size: 0.85rem; line-height: 1.1; text-transform: none; }
+    .visa-date { font-size: 0.6rem; border-top: 1px solid var(--ink-colour); margin-top: 0.15rem; padding-top: 0.1rem; }
+    .visa.empty {
+        width: 6.5rem;
+        height: 6.5rem;
+        border-radius: 50%;
+        border: 1.5px dashed var(--rule);
+        outline: none;
+        color: var(--ink-soft);
+        font-size: 0.58rem;
+        letter-spacing: 0.1em;
+        transform: none;
+        opacity: 0.8;
+        animation: none;
+        mix-blend-mode: normal;
+    }
     .ink {
         border: 2px solid var(--teak);
         color: var(--teak);
@@ -725,6 +921,9 @@ st.markdown(
         .hero-plate img { height: auto; }
         .stApp .st-key-tabs { justify-content: flex-start; gap: 0.2rem 1.1rem; }
         .passport { grid-template-columns: repeat(2, 1fr); }
+        .pp-book { grid-template-columns: 1fr; }
+        .pp-body { grid-template-columns: 5rem 1fr; }
+        .pp-fields { grid-template-columns: repeat(2, 1fr); }
         .glossary { grid-template-columns: 1fr; }
         .sign-in-plate { display: none; }
     }
@@ -1186,8 +1385,10 @@ def _cite_html(source_key):
 
 
 def _quote_html(quote):
-    """A phrase in quotation marks, word for word as the source has it."""
-    return f"“{html.escape(quote['text'].rstrip('.'))}”"
+    """A phrase in quotation marks, word for word as the source has it, with
+    its first letter capitalised."""
+    text = quote["text"].rstrip(".")
+    return f"“{html.escape(text[:1].upper() + text[1:])}”"
 
 
 def _pill_ask(site, question, answer, sources=None):
@@ -1670,9 +1871,17 @@ def _open_site_button(site, key: str) -> None:
 
 
 def render_cover() -> None:
+    cover_site = get_site_by_id("sheikh-saeed-al-maktoum-house")
+    hero = cover_site["photos"][0] if cover_site and cover_site["photos"] else None
+    if hero:
+        # The photograph fills the whole cover band, behind the title card.
+        st.markdown(
+            f"<style>.stApp .st-key-cover {{ background-image: linear-gradient(90deg, rgba(41,36,31,0.28), "
+            f"rgba(41,36,31,0.02) 60%), url('{html.escape(hero['image'], quote=True)}'); }}</style>",
+            unsafe_allow_html=True,
+        )
     with st.container(key="cover"):
-        title_col, plate_col = st.columns([1, 1.15], gap="large", vertical_alignment="center")
-        with title_col:
+        with st.container(key="cover_card"):
             st.markdown(
                 "<div class='cover-arabic' lang='ar'>أثر</div>"
                 "<h1 class='cover-title'>Athar</h1>"
@@ -1690,13 +1899,13 @@ def render_cover() -> None:
                 "and other published sources.</p>",
                 unsafe_allow_html=True,
             )
-        cover_site = get_site_by_id("sheikh-saeed-al-maktoum-house")
-        if cover_site and cover_site["gallery"]:
-            with plate_col:
-                st.markdown(
-                    _plate_html(cover_site["gallery"][0], "cover-plate"),
-                    unsafe_allow_html=True,
-                )
+        if hero:
+            st.markdown(
+                f"<p class='cover-credit'>{html.escape(cover_site['name'])}. Photograph: "
+                f"<a href='{html.escape(hero['page'], quote=True)}' target='_blank' rel='noopener noreferrer'>"
+                f"{html.escape(hero['artist'])}</a>, {html.escape(hero['license'])}</p>",
+                unsafe_allow_html=True,
+            )
 
     # Why the archive exists, argued in its sources' own words.
     with st.container(key="why"):
@@ -2046,9 +2255,10 @@ def render_drive_map(drive: dict, current: int, finds: set) -> None:
 # ------------------------------------------------------------------------------
 # Gallery
 # ------------------------------------------------------------------------------
-@st.cache_resource
 def _gallery_pieces() -> dict:
-    """Register the interactive pieces, each written in interactive/<name>.js."""
+    """Register the interactive pieces, each written in interactive/<name>.js.
+
+    Registered on every run: a cached copy can outlive Streamlit's registry."""
     folder = Path(__file__).parent / "interactive"
     shared = (folder / "base.js").read_text(encoding="utf-8")
     style = (folder / "style.css").read_text(encoding="utf-8")
@@ -2104,9 +2314,13 @@ def render_timeline_page() -> None:
         "Timeline",
         "From this year back to 1587, in the words of the sources.",
     )
-    pictured = set()
+    # Each event gets a photograph of its site, a different one each time the site recurs.
+    shown = {}
     for i, event in enumerate(reversed(LIBRARY["timeline"])):
         site = get_site_by_id(event["site"])
+        photos = site["photos"] or [photo for photo in LIBRARY["gallery"] if photo["site"] == site["id"]]
+        photo = photos[shown.get(site["id"], 0) % len(photos)] if photos else None
+        shown[site["id"]] = shown.get(site["id"], 0) + 1
         with st.container(key=f"event_{i}"):
             year_col, text_col, plate_col = st.columns([1, 4, 1.6], gap="medium")
             with year_col:
@@ -2117,14 +2331,9 @@ def render_timeline_page() -> None:
                     unsafe_allow_html=True,
                 )
                 _open_site_button(site, f"event_{i}")
-            # A site's photograph goes beside its first event only.
-            if site["image"] and site["id"] not in pictured:
-                pictured.add(site["id"])
+            if photo:
                 with plate_col:
-                    st.markdown(
-                        f"<div class='plate'><img src='{html.escape(site['image'], quote=True)}' alt=''></div>",
-                        unsafe_allow_html=True,
-                    )
+                    st.markdown(_photo_html(photo, "event-plate"), unsafe_allow_html=True)
 
 
 def render_glossary_page() -> None:
@@ -2365,16 +2574,10 @@ def render_account_page() -> None:
         reverse=True,
     )
 
-    head_col, out_col = st.columns([5, 1], vertical_alignment="bottom")
-    with head_col:
-        _page_intro(
-            profile["name"],
-            f"{len(visited)} of {len(SITES)} sites visited, {len(wished)} on your wishlist. "
-            f"Member since {profile['joined']:%B %Y}.",
-        )
-    with out_col:
-        if st.button("Sign out", key="sign_out", width="stretch"):
+    with st.container(key="passport_top", horizontal=True, horizontal_alignment="right"):
+        if st.button("Sign out", key="sign_out"):
             sign_out()
+    st.markdown(_passport_book_html(profile, visited, wished), unsafe_allow_html=True)
 
     passport, wishlist, journal, talks, settings = st.tabs(
         ["Passport", "Wishlist", "Places visited", "Conversations", "Settings"]
@@ -2391,25 +2594,90 @@ def render_account_page() -> None:
         _render_settings(profile)
 
 
+def _machine_line(text: str) -> str:
+    """Text as a passport's machine-readable zone writes it: A to Z, 0 to 9 and <."""
+    return re.sub(r"[^A-Z0-9<]", "<", text.upper())[:44].ljust(44, "<")
+
+
+def _passport_book_html(profile: dict, visited: list, wished: list) -> str:
+    """The open passport: its green cover on the left, the holder's details on the right."""
+    esc = html.escape
+    *given, surname = profile["name"].split() or ["Visitor"]
+    number = "AT" + hashlib.sha256(st.session_state.user.encode()).hexdigest()[:7].upper()
+    finds = my_finds()
+    drives_done = sum(_stops_found(drive, finds) == len(drive["stops"]) for drive in LIBRARY["drives"])
+    joined = profile["joined"]
+    fields = [
+        ("Type", "P"),
+        ("Code", "ATH"),
+        ("Passport no.", number),
+        ("Surname", surname),
+        ("Given names", " ".join(given) or "—"),
+        ("Member since", f"{joined:%d %b %Y}"),
+        ("Sites visited", f"{len(visited)} of {len(SITES)}"),
+        ("On wishlist", str(len(wished))),
+        ("Drives completed", f"{drives_done} of {len(LIBRARY['drives'])}"),
+    ]
+    rows = "".join(f"<div><dt>{esc(label)}</dt><dd>{esc(value)}</dd></div>" for label, value in fields)
+    initials = "".join(word[0] for word in profile["name"].split()[:2]).upper() or "A"
+    mrz = (
+        esc(_machine_line(f"P<ATH{surname}<<{'<'.join(given)}"))
+        + "<br>"
+        + esc(_machine_line(f"{number}<{len(visited):02d}{drives_done:02d}<{joined:%y%m%d}<DUBAI"))
+    )
+    return (
+        "<div class='pp-book'>"
+        "<div class='pp-cover'><div class='pp-emblem'></div>"
+        "<div class='pp-ar' lang='ar'>أثر</div><div class='pp-word'>Athar</div>"
+        "<div class='pp-kind'>Heritage Passport</div><div class='pp-city'>Old Dubai</div></div>"
+        "<div class='pp-data'><div class='pp-head'><span>Heritage Passport</span><span>Athar · Dubai</span></div>"
+        f"<div class='pp-body'><div class='pp-photo'>{esc(initials)}</div><dl class='pp-fields'>{rows}</dl></div>"
+        f"<div class='pp-mrz'>{mrz}</div></div>"
+        "</div>"
+    )
+
+
+# Each visited site gets a differently shaped, coloured and tilted stamp.
+_STAMP_SHAPES = ("round", "rect", "oval", "rect")
+_STAMP_TILTS = (-8, 5, -3, 9, -11, 4, -6, 7, -2, 10)
+
+
 def _render_passport(places: dict, wished: list) -> None:
     """One page per site and per drive, stamped once it has been visited or finished."""
+    esc = html.escape
     pages = ""
-    for site in SITES:
+    for n, site in enumerate(SITES):
         date = places.get(site["id"], _UNMARKED)["visited"]
-        ink = f"<div class='ink'>Visited<br>{_day(date)}</div>" if date else ""
+        if date:
+            stamp = (
+                f"<div class='visa {_STAMP_SHAPES[n % 4]} ink{n % 4}' style='--tilt: {_STAMP_TILTS[n % 10]}deg'>"
+                f"<span class='visa-top'>Athar · Dubai</span>"
+                f"<span class='visa-name'>{esc(site['name'])}</span>"
+                f"<span class='visa-ar' lang='ar'>{esc(site['arabicName'])}</span>"
+                f"<span class='visa-date'>{_day(date)}</span></div>"
+            )
+        else:
+            stamp = "<div class='visa empty'>Not yet<br>stamped</div>"
         pages += (
             f"<div class='page-stamp{' been' if date else ''}'><div class='no'>{site['no']}</div>"
-            f"<div class='name'>{html.escape(site['name'])}</div>{ink}</div>"
+            f"<div class='name'>{esc(site['name'])}</div>{stamp}</div>"
         )
     finds = my_finds()
     for drive in LIBRARY["drives"]:
         done, total = _stops_found(drive, finds), len(drive["stops"])
-        ink = "<div class='ink'>Drive complete</div>" if done == total else ""
-        pages += (
-            f"<div class='page-stamp drive{' been' if ink else ''}'><div class='no'>{done} of {total} found</div>"
-            f"<div class='name'>{html.escape(drive['title'])}</div>{ink}</div>"
+        stamp = (
+            "<div class='visa oval ink2' style='--tilt: -7deg'><span class='visa-top'>Athar</span>"
+            "<span class='visa-name'>Drive complete</span></div>"
+            if done == total
+            else f"<div class='visa empty'>{done} of {total}<br>stops found</div>"
         )
-    st.markdown(f"<div class='passport'>{pages}</div>", unsafe_allow_html=True)
+        pages += (
+            f"<div class='page-stamp drive{' been' if done == total else ''}'><div class='no'>Drive</div>"
+            f"<div class='name'>{esc(drive['title'])}</div>{stamp}</div>"
+        )
+    st.markdown(
+        f"<h2 class='group-title'>Stamps</h2><div class='passport'>{pages}</div>", unsafe_allow_html=True
+    )
 
     # Suggest somewhere open they haven't been, from their wishlist if possible.
     unseen = [s for s in SITES if not places.get(s["id"], _UNMARKED)["visited"]]

@@ -1,0 +1,7 @@
+# Colours for Streamlit's own widgets; the page design lives in app2.py.
+[theme]
+base = "light"
+primaryColor = "#74482A"
+backgroundColor = "#F4F0E8"
+secondaryBackgroundColor = "#E7DFD1"
+textColor = "#29241F"
